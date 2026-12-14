@@ -1,8 +1,20 @@
+" encoding / scriptencoding より前は ASCII のみ。
+" LANG が空の SSH では初期 encoding が latin1 になり、後続のマルチバイトで
+" E474 になる (:help :scriptencoding)。
+set encoding=utf-8
+scriptencoding utf-8
+
 " =============================================================================
 " chirolist/vimrc — Vim 9 + Cursor CLI (agent) 連携向け
 " =============================================================================
 " 前提: Vim 9+ / Cursor CLI の `agent` が PATH にあること
 "       (無い場合は g:cursor_agent_cmd でコマンド名を差し替え可能)
+"
+" 構成 (:help vimrc / vim-plug):
+"   encoding → mapleader → オプション → プラグイン変数
+"   → plug#end() → colorscheme → autocmd → マッピング
+"   mapleader と、起動時に読まれるプラグイン変数は plug#end() より前。
+"   filetype と syntax は plug#end() が有効にする。
 "
 " Leader = <Space>
 "
@@ -19,24 +31,132 @@
 "   c           コメントトグル (normal / visual)
 "   hs / hu     gitgutter: hunk stage / undo
 "   ]h / [h     gitgutter: 次 / 前の hunk
-"
-" =============================================================================
-" 1. 基本設定
 " =============================================================================
 
-" ---- 文字コード --------------------------------------------------------
-" ロケール未設定(LANG空)の SSH/非ログインシェルでは encoding が latin1 になり、
-" listchars の ▸ で E474 エラーになっていたため明示する
-set encoding=utf-8
-scriptencoding utf-8
-set fileencodings=utf-8,iso-2022-jp,euc-jp,cp932
+" ---- Leader (マッピング定義より前。:help mapleader) --------------------
+let mapleader = "\<Space>"
 
-" ---- プラグイン (vim-plug) ---------------------------------------------
-let s:plug_file = expand('~/.vim/autoload/plug.vim')
-if empty(glob(s:plug_file))
-  silent execute '!curl -fsSLo ' . shellescape(s:plug_file) . ' --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
+" ---- オプション --------------------------------------------------------
+" vimrc があると defaults.vim は読まれない (:help defaults.vim)。
+" ここにある設定と重複するものは書かず、足りないものだけ取り込む。
+set ttimeout
+set ttimeoutlen=100
+set display=truncate
+set nrformats-=octal
+
+set fileencodings=ucs-bom,utf-8,iso-2022-jp,euc-jp,cp932
+
+set background=dark
+if &term !~# '^dumb' && &t_Co < 256 && !has('gui_running')
+  set t_Co=256
 endif
-unlet s:plug_file
+
+set nowrap
+set number
+set cursorline
+set cursorcolumn
+set laststatus=2
+set cmdheight=2
+set showmatch
+set helpheight=999
+set list
+" 2文字目の空白はタブの埋め文字。:set だと末尾空白が落ちやすい。
+let &listchars = 'tab:▸ '
+set ambiwidth=double
+" モードは lightline が表示する。cmdline の -- INSERT -- と重ねない。
+set noshowmode
+set showcmd
+set ruler
+
+set backspace=indent,eol,start
+set whichwrap=b,s,h,l,<,>,[,]
+set scrolloff=8
+set sidescrolloff=16
+set sidescroll=1
+
+set confirm
+set hidden
+set autoread
+set nobackup
+set noswapfile
+" undofile を有効にする前に保存先を作る。
+if !isdirectory(expand('~/.vim/undo'))
+  call mkdir(expand('~/.vim/undo'), 'p', 0700)
+endif
+set undodir=~/.vim/undo
+set undofile
+
+set hlsearch
+set incsearch
+set ignorecase
+set smartcase
+set wrapscan
+" :s の g フラグが既定で付く。付けるとプラグインの :s も対象になる。
+set gdefault
+if executable('rg')
+  set grepprg=rg\ --vimgrep\ --smart-case
+  set grepformat=%f:%l:%c:%m
+endif
+
+set expandtab
+set tabstop=4
+set shiftwidth=4
+set softtabstop=4
+
+if has('clipboard')
+  set clipboard=unnamed
+  if has('unnamedplus')
+    set clipboard+=unnamedplus
+  endif
+endif
+if has('win32')
+  set shellslash
+endif
+
+set wildmenu
+set wildmode=list:longest,full
+set history=10000
+
+" ビープも画面フラッシュも出さない (:help 'belloff')
+set belloff=all
+
+set tags=./tags;,tags
+set completeopt=menuone,noselect
+set pumheight=15
+
+" ---- プラグイン変数 (plug#end() より前) --------------------------------
+" 起動時に get(g:, ...) で読むもの、および gitgutter のキーマップ生成に使う。
+let g:gitgutter_map_keys = 0
+let g:NERDTreeShowHidden = 1
+let g:terraform_align = 1
+let g:terraform_fmt_on_save = 0
+
+let g:ctrlp_match_window = 'order:ttb,min:20,max:20,results:100'
+let g:ctrlp_show_hidden = 1
+let g:ctrlp_types = ['fil']
+let g:ctrlp_extensions = ['funky']
+let g:ctrlp_funky_matchtype = 'path'
+let g:ctrlp_working_path_mode = 'ra'
+let g:ctrlp_custom_ignore = {
+      \ 'dir':  '\v[\/](\.git|node_modules|vendor|\.terraform)$',
+      \ }
+if executable('rg')
+  let g:ctrlp_user_command = 'rg %s --files --hidden --glob "!.git"'
+endif
+
+let g:cursor_agent_cmd = get(g:, 'cursor_agent_cmd', 'agent')
+
+" ---- vim-plug ----------------------------------------------------------
+let s:plug_vim = expand('~/.vim/autoload/plug.vim')
+if empty(glob(s:plug_vim))
+  silent execute '!curl -fsSLo ' . shellescape(s:plug_vim)
+        \ . ' --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
+  augroup vimrc_plug_install
+    autocmd!
+    autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
+  augroup END
+endif
+unlet s:plug_vim
 
 call plug#begin('~/.vim/plugged')
 Plug 'tomasr/molokai'                 " カラースキーム
@@ -52,143 +172,88 @@ Plug 'vim-jp/vimdoc-ja'               " 日本語ヘルプ
 Plug 'airblade/vim-gitgutter'         " 変更行の表示 (Cursor agent 編集の確認用)
 call plug#end()
 
-filetype plugin indent on
-syntax on
-
-" ---- カラースキーム ----------------------------------------------------
-set background=dark
-if &term !~# '^dumb' && &t_Co < 256 && !has('gui_running')
-  set t_Co=256
-endif
+" plug#end() が runtimepath を整えたあとで読む。
 silent! colorscheme molokai
 
-" ---- 画面表示 ----------------------------------------------------------
-set nowrap
-set number         " 行番号を表示する
-set cursorline     " カーソル行の背景色を変える
-set cursorcolumn   " カーソル位置のカラムの背景色を変える
-set laststatus=2   " ステータス行を常に表示
-set cmdheight=2    " メッセージ表示欄を2行確保
-set showmatch      " 対応する括弧を強調表示
-set helpheight=999 " ヘルプを画面いっぱいに開く
-set list           " 不可視文字を表示
-set listchars=tab:▸\ 
-set ambiwidth=double " □や○文字が崩れる問題を解決
-set showmode       " 現在のモードを表示
-set showcmd        " 打ったコマンドをステータスラインの下に表示
-set ruler          " ステータスラインの右側にカーソルの位置を表示する
+" ---- autocmd -----------------------------------------------------------
+" グループ名を変えたあとの再 source で、古い autocmd が残らないようにする。
+for s:old_group in ['my_indent', 'my_ctrlp_funky', 'my_autoreload']
+  if exists('#' . s:old_group)
+    execute 'augroup ' . s:old_group
+    autocmd!
+    execute 'augroup END'
+    execute 'augroup! ' . s:old_group
+  endif
+endfor
+unlet s:old_group
 
-" ---- カーソル移動 ------------------------------------------------------
-set backspace=indent,eol,start " Backspaceキーの影響範囲に制限を設けない (Vim 9 の既定値)
-set whichwrap=b,s,h,l,<,>,[,]  " 行頭行末の左右移動で行をまたぐ
-set scrolloff=8                " 上下8行の視界を確保
-set sidescrolloff=16           " 左右スクロール時の視界を確保
-set sidescroll=1               " 左右スクロールは一文字づつ行う
-
-" ---- ファイル処理 ------------------------------------------------------
-set confirm    " 保存されていないファイルがあるときは終了前に保存確認
-set hidden     " 保存されていないファイルがあるときでも別のファイルを開くことが出来る
-set autoread   " 外部でファイルに変更がされた場合は読みなおす
-set nobackup   " ファイル保存時にバックアップファイルを作らない
-set noswapfile " ファイル編集中にスワップファイルを作らない
-set undofile   " 編集履歴を保存し、閉じた後でも undo できるようにする
-if !isdirectory(expand('~/.vim/undo'))
-  call mkdir(expand('~/.vim/undo'), 'p', 0700)
-endif
-set undodir=~/.vim/undo
-
-" ---- 検索/置換 ---------------------------------------------------------
-set hlsearch   " 検索文字列をハイライトする
-set incsearch  " インクリメンタルサーチを行う
-set ignorecase " 大文字と小文字を区別しない
-set smartcase  " 大文字と小文字が混在した言葉で検索を行った場合に限り、大文字と小文字を区別する
-set wrapscan   " 最後尾まで検索を終えたら次の検索で先頭に移る
-set gdefault   " 置換の時 g オプションをデフォルトで有効にする
-
-" ---- タブ/インデント ---------------------------------------------------
-set expandtab     " タブ入力を複数の空白入力に置き換える
-set tabstop=4     " 画面上でタブ文字が占める幅
-set shiftwidth=4  " 自動インデントでずれる幅
-set softtabstop=4 " 連続した空白に対してタブキーやバックスペースキーでカーソルが動く幅
-
-" 言語ごとの慣習に合わせたインデント幅 (PHP は 4 のまま)
-augroup my_indent
+" 言語ごとのインデント。PHP は全体の 4 のまま。
+" パターンに空白が入るとそこでコマンドに分かれるので、連結してから定義する。
+augroup vimrc_indent
   autocmd!
-  autocmd FileType javascript,javascriptreact,typescript,typescriptreact,json,jsonc,yaml,html,css,scss,vue,terraform,terraform-vars,hcl
-        \ setlocal tabstop=2 shiftwidth=2 softtabstop=2 expandtab
+  let s:ft_indent2 = [
+        \ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact',
+        \ 'json', 'jsonc', 'yaml', 'html', 'css', 'scss', 'vue',
+        \ 'terraform', 'terraform-vars', 'hcl',
+        \ ]
+  execute 'autocmd FileType' join(s:ft_indent2, ',')
+        \ 'setlocal tabstop=2 shiftwidth=2 softtabstop=2 expandtab'
+  unlet s:ft_indent2
   autocmd FileType make setlocal noexpandtab
 augroup END
 
-" ---- クリップボード / パス ---------------------------------------------
-if has('clipboard')
-  set clipboard=unnamed
-  if has('unnamedplus')
-    set clipboard+=unnamedplus
-  endif
-endif
-set shellslash
-
-" ---- コマンドライン ----------------------------------------------------
-set wildmenu wildmode=list:longest,full
-set history=10000
-
-" ---- ビープ ------------------------------------------------------------
-set visualbell t_vb=
-set noerrorbells
-
-" ---- tags / 補完 -------------------------------------------------------
-set tags=./tags;,tags
-set completeopt=menuone,noselect
-set pumheight=15
-inoremap <expr><TAB>  pumvisible() ? "\<C-n>" : "\<TAB>"
-inoremap <expr><S-TAB> pumvisible() ? "\<C-p>" : "\<S-TAB>"
-
-" ---- 基本キーマップ ----------------------------------------------------
-inoremap <silent> jj <ESC>
-nnoremap <ESC><ESC> :nohlsearch<CR>
-
-let mapleader = "\<Space>"
-nnoremap <silent> <Leader>n :NERDTreeToggle<CR>
-nnoremap <silent> <Leader>f :CtrlP<CR>
-nnoremap <silent> <Leader>F :CtrlPFunky<CR>
-nmap <Leader>c <Plug>(caw:hatpos:toggle)
-xmap <Leader>c <Plug>(caw:hatpos:toggle)
-
-" ---- CtrlP -------------------------------------------------------------
-let g:ctrlp_match_window = 'order:ttb,min:20,max:20,results:100'
-let g:ctrlp_show_hidden = 1
-let g:ctrlp_types = ['fil']
-let g:ctrlp_extensions = ['funky']
-let g:ctrlp_funky_matchtype = 'path'
-" plugin/ctrlp.vim が ctrlp_builtins を 2 に戻すため、全プラグイン読込後に再設定
-" (これがないと :CtrlPFunky が E684 になる)
-augroup my_ctrlp_funky
+" plugin/ctrlp.vim が ctrlp_builtins を 2 に戻す。直さないと :CtrlPFunky が E684。
+augroup vimrc_ctrlp
   autocmd!
   autocmd VimEnter * let g:ctrlp_builtins = len(g:ctrlp_types) - 1
 augroup END
-let g:ctrlp_working_path_mode = 'ra'
-let g:ctrlp_custom_ignore = {
-      \ 'dir':  '\v[\/](\.git|node_modules|vendor|\.terraform)$',
-      \ }
-if executable('rg')
-  let g:ctrlp_user_command = 'rg %s --files --hidden --glob "!.git"'
+if !has('vim_starting')
+  let g:ctrlp_builtins = len(g:ctrlp_types) - 1
 endif
 
-" ---- NERDTree ----------------------------------------------------------
-let g:NERDTreeShowHidden = 1
+" agent が外で書き換えたファイルを読み直す。
+augroup vimrc_autoreload
+  autocmd!
+  autocmd FocusGained,BufEnter,CursorHold,CursorHoldI * silent! checktime
+augroup END
 
-" ---- Terraform ---------------------------------------------------------
-let g:terraform_align = 1
-let g:terraform_fmt_on_save = 0
+" ---- マッピング --------------------------------------------------------
+inoremap jj <Esc>
+nnoremap <Esc><Esc> <Cmd>nohlsearch<CR>
+inoremap <expr> <Tab> pumvisible() ? "\<C-n>" : "\<Tab>"
+inoremap <expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<S-Tab>"
+
+nnoremap <Leader>n <Cmd>NERDTreeToggle<CR>
+nnoremap <Leader>f <Cmd>CtrlP<CR>
+nnoremap <Leader>F <Cmd>CtrlPFunky<CR>
+nmap <Leader>c <Plug>(caw:hatpos:toggle)
+xmap <Leader>c <Plug>(caw:hatpos:toggle)
+
+nmap ]h <Plug>(GitGutterNextHunk)
+nmap [h <Plug>(GitGutterPrevHunk)
+nmap <Leader>hu <Plug>(GitGutterUndoHunk)
+nmap <Leader>hs <Plug>(GitGutterStageHunk)
 
 " =============================================================================
-" 2. Cursor CLI 連携
+" Cursor CLI / git diff
 " =============================================================================
-" agent ターミナル・説明レビュー・@参照送信・コミット案・差分確認
 
-if !exists('g:cursor_agent_cmd')
-  let g:cursor_agent_cmd = 'agent'
-endif
+function! s:warn(msg) abort
+  echohl WarningMsg
+  echomsg a:msg
+  echohl None
+endfunction
+
+function! s:git_toplevel(dir) abort
+  if !executable('git') || empty(a:dir)
+    return ''
+  endif
+  let l:top = systemlist('git -C ' . shellescape(a:dir) . ' rev-parse --show-toplevel 2>/dev/null')
+  if v:shell_error != 0 || empty(l:top) || !isdirectory(l:top[0])
+    return ''
+  endif
+  return l:top[0]
+endfunction
 
 function! s:agent_bin() abort
   if executable(g:cursor_agent_cmd)
@@ -198,41 +263,77 @@ function! s:agent_bin() abort
   return executable(l:fallback) ? l:fallback : ''
 endfunction
 
-" 現在のファイルのプロジェクトルート (git ルート、なければファイルのディレクトリ)
+" 現在ファイルのプロジェクトルート。git ルートが無ければそのディレクトリ。
 function! s:agent_root() abort
   let l:dir = expand('%:p:h')
   if empty(l:dir) || &buftype !=# ''
     let l:dir = getcwd()
   endif
-  if executable('git')
-    let l:top = systemlist('git -C ' . shellescape(l:dir) . ' rev-parse --show-toplevel 2>/dev/null')
-    if v:shell_error == 0 && !empty(l:top) && isdirectory(l:top[0])
-      return l:top[0]
-    endif
-  endif
-  return l:dir
+  let l:top = s:git_toplevel(l:dir)
+  return empty(l:top) ? l:dir : l:top
 endfunction
 
-" ---- <Space>a : agent ターミナル ---------------------------------------
-let s:agent_term_bufnr = -1
+" name のスクラッチバッファを下分割で開くか再利用する。
+" stay が 1 のときはそのウィンドウに留まる。
+function! s:open_scratch(name, ftype, lines, stay) abort
+  let l:cur = win_getid()
+  let l:win = bufwinid(bufnr(a:name))
+  if bufexists(a:name) && l:win != -1
+    call win_gotoid(l:win)
+  else
+    botright new
+    if bufexists(a:name) && bufnr(a:name) != bufnr('%')
+      execute 'buffer ' . bufnr(a:name)
+    else
+      silent! execute 'file ' . a:name
+    endif
+  endif
+  setlocal buftype=nofile bufhidden=hide noswapfile nobuflisted wrap
+  let &l:filetype = a:ftype
+  if a:ftype ==# 'markdown'
+    setlocal linebreak
+  else
+    setlocal nolinebreak
+  endif
+  setlocal modifiable
+  silent! %delete _
+  call setline(1, a:lines)
+  setlocal nomodifiable
+  if a:stay
+    call cursor(1, 1)
+  else
+    call win_gotoid(l:cur)
+  endif
+endfunction
 
-function! s:agent_terminal() abort
-  " 既に起動中なら再利用
-  if s:agent_term_bufnr > 0 && bufexists(s:agent_term_bufnr)
+if !exists('s:agent_term_bufnr')
+  let s:agent_term_bufnr = -1
+endif
+
+function! s:agent_term_alive() abort
+  return s:agent_term_bufnr > 0 && bufexists(s:agent_term_bufnr)
         \ && getbufvar(s:agent_term_bufnr, '&buftype') ==# 'terminal'
         \ && term_getstatus(s:agent_term_bufnr) =~# 'running'
-    let l:win = bufwinid(s:agent_term_bufnr)
-    if l:win != -1
-      call win_gotoid(l:win)
-    else
-      execute 'botright vertical sbuffer ' . s:agent_term_bufnr
-    endif
+endfunction
+
+function! s:agent_term_focus() abort
+  let l:win = bufwinid(s:agent_term_bufnr)
+  if l:win != -1
+    call win_gotoid(l:win)
+  else
+    execute 'botright vertical sbuffer ' . s:agent_term_bufnr
+  endif
+endfunction
+
+function! s:agent_terminal() abort
+  if s:agent_term_alive()
+    call s:agent_term_focus()
     return
   endif
 
   let l:bin = s:agent_bin()
   if empty(l:bin)
-    echohl WarningMsg | echomsg 'Cursor CLI (agent) が見つかりません' | echohl None
+    call s:warn('Cursor CLI (agent) が見つかりません')
     return
   endif
   let l:root = s:agent_root()
@@ -242,35 +343,38 @@ function! s:agent_terminal() abort
         \ 'term_name': 'agent: ' . fnamemodify(l:root, ':t'),
         \ 'exit_cb': function('s:agent_term_exit'),
         \ })
-  " 右側に配置
+  if s:agent_term_bufnr <= 0
+    call s:warn('Cursor CLI (agent) の起動に失敗しました')
+    return
+  endif
   wincmd L
   setlocal nobuflisted
-  " ターミナル内では <Space> をそのまま agent に渡す (ノーマルモードに戻るのは <C-w>N)
+  " ターミナルジョブモードでは <Space> を agent に渡す。ノーマルへは <C-w>N。
   tnoremap <buffer> <Space> <Space>
 endfunction
 
 function! s:agent_term_exit(job, status) abort
-  " agent が終了したら、編集されたファイルを読み直す
   call timer_start(100, {-> execute('silent! checktime')})
 endfunction
 
-nnoremap <silent> <Leader>a :call <SID>agent_terminal()<CR>
+nnoremap <Leader>a <Cmd>call <SID>agent_terminal()<CR>
 
-" ---- agent 編集の自動再読込 --------------------------------------------
-augroup my_autoreload
-  autocmd!
-  autocmd FocusGained,BufEnter,CursorHold,CursorHoldI * silent! checktime
-augroup END
-
-" 分割内のターミナルで作業中 (CursorHold が起きない) でも変更が反映されるよう定期的に確認
+" 分割内のターミナル作業中は CursorHold が来ないので、定期的に確認する。
+" 再 source でタイマーが増殖しないよう、既存のものは止める。
+if exists('s:agent_timer')
+  call timer_stop(s:agent_timer)
+  unlet s:agent_timer
+endif
+if exists('s:agent_checktime_timer')
+  call timer_stop(s:agent_checktime_timer)
+endif
 function! s:agent_checktime(timer) abort
   if mode() =~# '^[nvt]' && !empty(filter(getbufinfo({'bufloaded': 1}), 'getbufvar(v:val.bufnr, "&buftype") ==# "terminal"'))
     silent! checktime
   endif
 endfunction
-let s:agent_timer = timer_start(3000, function('s:agent_checktime'), {'repeat': -1})
+let s:agent_checktime_timer = timer_start(3000, function('s:agent_checktime'), {'repeat': -1})
 
-" ---- <Space>e : agent -p で説明・レビュー (非同期) ---------------------
 function! s:agent_visual_text() abort
   let [l:l1, l:c1] = getpos("'<")[1:2]
   let [l:l2, l:c2] = getpos("'>")[1:2]
@@ -279,7 +383,7 @@ function! s:agent_visual_text() abort
     return ''
   endif
   if visualmode() ==# 'v'
-    " 文字単位の選択: 終端文字 (マルチバイト考慮) まで切り出す
+    " 文字単位の選択。終端はマルチバイトを欠けさせない。
     let l:end = l:c2
     if l:end < len(l:lines[-1])
       let l:end += len(matchstr(l:lines[-1][(l:c2 - 1):], '^.')) - 1
@@ -293,40 +397,45 @@ function! s:agent_visual_text() abort
   return join(l:lines, "\n")
 endfunction
 
-function! s:agent_scratch(lines) abort
-  let l:name = 'CursorAgent'
-  let l:cur = win_getid()
-  let l:win = bufwinid(bufnr(l:name))
-  if bufexists(l:name) && l:win != -1
-    call win_gotoid(l:win)
-  else
-    botright new
-    if bufexists(l:name) && bufnr(l:name) != bufnr('%')
-      execute 'buffer ' . bufnr(l:name)
-    else
-      silent! execute 'file ' . l:name
+function! s:agent_job_done(state, job, status) abort
+  let l:lines = copy(a:state.out)
+  if a:status != 0 || empty(filter(copy(l:lines), 'v:val !~# "^\s*$"'))
+    let l:lines = ['Cursor Agent がエラーで終了しました (exit ' . a:status . ')', ''] + a:state.err + [''] + l:lines
+    if join(a:state.err, ' ') =~? 'login\|auth'
+      let l:lines += ['', 'ログインが必要です: ターミナルで agent login を実行してください。']
     endif
+  elseif !empty(a:state.err)
+    let l:lines += ['', '--- stderr ---'] + a:state.err
   endif
-  setlocal buftype=nofile bufhidden=hide noswapfile nobuflisted filetype=markdown wrap linebreak
-  setlocal modifiable
-  silent! %delete _
-  call setline(1, a:lines)
-  setlocal nomodifiable
-  call win_gotoid(l:cur)
+  call s:open_scratch('CursorAgent', 'markdown', l:lines, 0)
+endfunction
+
+function! s:agent_run(pending, prompt, cwd) abort
+  let l:bin = s:agent_bin()
+  call s:open_scratch('CursorAgent', 'markdown', [a:pending, ''], 0)
+  if empty(l:bin)
+    call s:open_scratch('CursorAgent', 'markdown', ['Cursor CLI (agent) が見つかりません。PATH を確認してください。'], 0)
+    return
+  endif
+  let l:cmd = [l:bin, '-p', '--mode', 'ask', '--output-format', 'text', '--trust', a:prompt]
+  let l:state = {'out': [], 'err': []}
+  let l:job = job_start(l:cmd, {
+        \ 'cwd': a:cwd,
+        \ 'in_io': 'null',
+        \ 'out_cb': {_, msg -> add(l:state.out, msg)},
+        \ 'err_cb': {_, msg -> add(l:state.err, msg)},
+        \ 'exit_cb': function('s:agent_job_done', [l:state]),
+        \ })
+  if job_status(l:job) ==# 'fail'
+    call s:open_scratch('CursorAgent', 'markdown', ['Cursor Agent の起動に失敗しました: ' . l:bin], 0)
+  endif
 endfunction
 
 function! s:agent_explain(text, file, ft, range) abort
   if empty(trim(a:text))
-    echohl WarningMsg | echomsg '対象のテキストが空です' | echohl None
+    call s:warn('対象のテキストが空です')
     return
   endif
-  let l:bin = s:agent_bin()
-  call s:agent_scratch(['Cursor Agent: 実行中… (agent -p)', ''])
-  if empty(l:bin)
-    call s:agent_scratch(['Cursor CLI (agent) が見つかりません。PATH を確認してください。'])
-    return
-  endif
-
   let l:fence = repeat('=', 3)
   let l:prompt = join([
         \ '以下のコードを日本語で説明し、問題点・改善点があればレビューしてください。',
@@ -339,33 +448,7 @@ function! s:agent_explain(text, file, ft, range) abort
         \ a:text,
         \ l:fence,
         \ ], "\n")
-
-  " --mode ask: 読み取り専用 (ファイル編集なし)
-  let l:cmd = [l:bin, '-p', '--mode', 'ask', '--output-format', 'text', '--trust', l:prompt]
-  let l:state = {'out': [], 'err': []}
-  let l:job = job_start(l:cmd, {
-        \ 'cwd': s:agent_root(),
-        \ 'in_io': 'null',
-        \ 'out_cb': {ch, msg -> add(l:state.out, msg)},
-        \ 'err_cb': {ch, msg -> add(l:state.err, msg)},
-        \ 'exit_cb': function('s:agent_explain_done', [l:state]),
-        \ })
-  if job_status(l:job) ==# 'fail'
-    call s:agent_scratch(['Cursor Agent の起動に失敗しました: ' . l:bin])
-  endif
-endfunction
-
-function! s:agent_explain_done(state, job, status) abort
-  let l:lines = copy(a:state.out)
-  if a:status != 0 || empty(filter(copy(l:lines), 'v:val !~# "^\s*$"'))
-    let l:lines = ['Cursor Agent がエラーで終了しました (exit ' . a:status . ')', ''] + a:state.err + [''] + l:lines
-    if join(a:state.err, ' ') =~? 'login\|auth'
-      let l:lines += ['', 'ログインが必要です: ターミナルで agent login を実行してください。']
-    endif
-  elseif !empty(a:state.err)
-    let l:lines += ['', '--- stderr ---'] + a:state.err
-  endif
-  call s:agent_scratch(l:lines)
+  call s:agent_run('Cursor Agent: 実行中… (agent -p)', l:prompt, s:agent_root())
 endfunction
 
 function! s:agent_explain_visual() abort
@@ -378,13 +461,13 @@ function! s:agent_explain_file() abort
   call s:agent_explain(join(getline(1, '$'), "\n"), expand('%:p'), &filetype, 'ファイル全体')
 endfunction
 
+" visual では '< '> が確定してから呼ぶ。 <Cmd> だとマークがまだ動かない。
 xnoremap <silent> <Leader>e :<C-u>call <SID>agent_explain_visual()<CR>
-nnoremap <silent> <Leader>e :call <SID>agent_explain_file()<CR>
+nnoremap <Leader>e <Cmd>call <SID>agent_explain_file()<CR>
 
-" ---- <Space>s : @path / @path:L10-20 を agent ターミナルへ --------------
 function! s:agent_send_ref(visual) abort
   if empty(expand('%:p')) || (!empty(&buftype) && &buftype !=# 'terminal')
-    echohl WarningMsg | echomsg 'ファイルバッファではありません' | echohl None
+    call s:warn('ファイルバッファではありません')
     return
   endif
   let l:root = s:agent_root()
@@ -398,21 +481,12 @@ function! s:agent_send_ref(visual) abort
   endif
   let l:ref .= ' '
 
-  " agent ターミナルが無ければ開く
-  let l:running = s:agent_term_bufnr > 0 && bufexists(s:agent_term_bufnr)
-        \ && getbufvar(s:agent_term_bufnr, '&buftype') ==# 'terminal'
-        \ && term_getstatus(s:agent_term_bufnr) =~# 'running'
+  let l:running = s:agent_term_alive()
   if !l:running
     call s:agent_terminal()
-    let l:running = s:agent_term_bufnr > 0 && bufexists(s:agent_term_bufnr)
-          \ && term_getstatus(s:agent_term_bufnr) =~# 'running'
+    let l:running = s:agent_term_alive()
   else
-    let l:win = bufwinid(s:agent_term_bufnr)
-    if l:win != -1
-      call win_gotoid(l:win)
-    else
-      execute 'botright vertical sbuffer ' . s:agent_term_bufnr
-    endif
+    call s:agent_term_focus()
   endif
   if !l:running
     return
@@ -421,29 +495,23 @@ function! s:agent_send_ref(visual) abort
   call win_gotoid(bufwinid(s:agent_term_bufnr))
   startinsert
 endfunction
-nnoremap <silent> <Leader>s :call <SID>agent_send_ref(0)<CR>
+
+nnoremap <Leader>s <Cmd>call <SID>agent_send_ref(0)<CR>
 xnoremap <silent> <Leader>s :<C-u>call <SID>agent_send_ref(1)<CR>
 
-" ---- <Space>gc : staged diff からコミットメッセージ案 (async) ----------
 function! s:agent_commit_msg() abort
-  if !executable('git') || system('git rev-parse --is-inside-work-tree 2>/dev/null') !~# 'true'
-    echohl WarningMsg | echomsg 'git リポジトリではありません' | echohl None
+  let l:root = s:git_toplevel(getcwd())
+  if empty(l:root)
+    call s:warn('git リポジトリではありません')
     return
   endif
-  let l:root = trim(system('git rev-parse --show-toplevel'))
   let l:diff = system('git -C ' . shellescape(l:root) . ' diff --staged --no-color')
   if empty(trim(l:diff))
-    echohl WarningMsg | echomsg 'ステージされた変更がありません (git add してから実行してください)' | echohl None
+    call s:warn('ステージされた変更がありません (git add してから実行してください)')
     return
   endif
   if len(l:diff) > 60000
     let l:diff = strpart(l:diff, 0, 60000) . "\n... (diff が長いため省略)"
-  endif
-  let l:bin = s:agent_bin()
-  call s:agent_scratch(['Cursor Agent: コミットメッセージを生成中… (agent -p)', ''])
-  if empty(l:bin)
-    call s:agent_scratch(['Cursor CLI (agent) が見つかりません。PATH を確認してください。'])
-    return
   endif
   let l:stat = system('git -C ' . shellescape(l:root) . ' diff --staged --stat --no-color')
   let l:prompt = join([
@@ -457,79 +525,31 @@ function! s:agent_commit_msg() abort
         \ '--- diff ---',
         \ l:diff,
         \ ], "\n")
-  let l:cmd = [l:bin, '-p', '--mode', 'ask', '--output-format', 'text', '--trust', l:prompt]
-  let l:state = {'out': [], 'err': []}
-  let l:job = job_start(l:cmd, {
-        \ 'cwd': l:root,
-        \ 'in_io': 'null',
-        \ 'out_cb': {ch, msg -> add(l:state.out, msg)},
-        \ 'err_cb': {ch, msg -> add(l:state.err, msg)},
-        \ 'exit_cb': function('s:agent_explain_done', [l:state]),
-        \ })
-  if job_status(l:job) ==# 'fail'
-    call s:agent_scratch(['Cursor Agent の起動に失敗しました: ' . l:bin])
-  endif
+  call s:agent_run('Cursor Agent: コミットメッセージを生成中… (agent -p)', l:prompt, l:root)
 endfunction
-nnoremap <silent> <Leader>gc :call <SID>agent_commit_msg()<CR>
 
-" ---- 支援: ripgrep / gitgutter / <Space>d ------------------------------
-if executable('rg')
-  set grepprg=rg\ --vimgrep\ --smart-case
-  set grepformat=%f:%l:%c:%m
-endif
+nnoremap <Leader>gc <Cmd>call <SID>agent_commit_msg()<CR>
 
-" agent が変更した箇所を sign column で確認
-let g:gitgutter_map_keys = 0
-let g:gitgutter_grep = executable('rg') ? 'rg' : ''
-nmap ]h <Plug>(GitGutterNextHunk)
-nmap [h <Plug>(GitGutterPrevHunk)
-nmap <Leader>hu <Plug>(GitGutterUndoHunk)
-nmap <Leader>hs <Plug>(GitGutterStageHunk)
-
-" <Space>d : 現在のファイルの git diff を下の分割に表示 (git 管理外なら :GitGutterDiffOrig)
 function! s:git_diff_file() abort
   if !empty(&buftype)
-    echohl WarningMsg | echomsg 'ファイルバッファではありません' | echohl None
+    call s:warn('ファイルバッファではありません')
     return
   endif
   let l:file = expand('%:p')
-  let l:root = ''
-  if executable('git') && !empty(l:file)
-    let l:top = systemlist('git -C ' . shellescape(expand('%:p:h')) . ' rev-parse --show-toplevel 2>/dev/null')
-    if v:shell_error == 0 && !empty(l:top)
-      let l:root = l:top[0]
-    endif
-  endif
+  let l:root = empty(l:file) ? '' : s:git_toplevel(expand('%:p:h'))
   if empty(l:root)
     GitGutterDiffOrig
     return
   endif
   let l:out = systemlist('git -C ' . shellescape(l:root) . ' diff HEAD -- ' . shellescape(l:file) . ' 2>&1')
   if v:shell_error != 0
-    " まだコミットの無いリポジトリなど
     let l:out = systemlist('git -C ' . shellescape(l:root) . ' diff -- ' . shellescape(l:file) . ' 2>&1')
   endif
   if empty(l:out)
     echo 'git diff: 変更はありません (' . expand('%:t') . ')'
     return
   endif
-  let l:name = 'GitDiff'
-  let l:win = bufwinid(bufnr(l:name))
-  if bufexists(l:name) && l:win != -1
-    call win_gotoid(l:win)
-  else
-    botright new
-    if bufexists(l:name) && bufnr(l:name) != bufnr('%')
-      execute 'buffer ' . bufnr(l:name)
-    else
-      silent! execute 'file ' . l:name
-    endif
-  endif
-  setlocal buftype=nofile bufhidden=hide noswapfile nobuflisted filetype=diff wrap
-  setlocal modifiable
-  silent! %delete _
-  call setline(1, l:out)
-  setlocal nomodifiable
-  normal! gg
+  call s:open_scratch('GitDiff', 'diff', l:out, 1)
 endfunction
-nnoremap <silent> <Leader>d :call <SID>git_diff_file()<CR>
+
+nnoremap <Leader>d <Cmd>call <SID>git_diff_file()<CR>
